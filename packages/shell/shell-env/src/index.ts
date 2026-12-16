@@ -102,6 +102,8 @@ export class ShellEnvRegistry extends Service {
   private readonly contributors = new Map<string, BashEnvContributor>()
   private readonly keyOwners = new Map<DshEnvironmentKey, string>()
   private readonly dshHome: string
+  private sortedContributors: readonly BashEnvContributor[] | undefined
+  private variableInfo: readonly BashEnvVariableInfo[] | undefined
 
   /**
    * Create and install the `ctx.shellEnv` service.
@@ -148,9 +150,13 @@ export class ShellEnvRegistry extends Service {
 
       this.contributors.set(contributor.name, contributor)
       for (const [key] of variables) this.keyOwners.set(key, contributor.name)
+      this.sortedContributors = undefined
+      this.variableInfo = undefined
       yield () => {
         this.contributors.delete(contributor.name)
         for (const [key] of variables) this.keyOwners.delete(key)
+        this.sortedContributors = undefined
+        this.variableInfo = undefined
       }
     }.bind(this), 'bashEnv.register()')
     return () => void dispose()
@@ -180,7 +186,11 @@ export class ShellEnvRegistry extends Service {
       values[DSH_INSTALL_DIR_KEY] = dirname(profile.installAnchor)
     }
 
-    for (const contributor of [...this.contributors.values()].sort((left, right) => left.name.localeCompare(right.name))) {
+    if (this.sortedContributors === undefined) {
+      this.sortedContributors = [...this.contributors.values()]
+        .sort((left, right) => left.name.localeCompare(right.name))
+    }
+    for (const contributor of this.sortedContributors) {
       const resolved = contributor.resolve(execution)
       for (const [rawKey, value] of Object.entries(resolved)) {
         const key = rawKey as DshEnvironmentKey
@@ -207,13 +217,16 @@ export class ShellEnvRegistry extends Service {
    * @returns declarations sorted by environment variable name.
    */
   list(): BashEnvVariableInfo[] {
-    return [...this.contributors.values()]
-      .flatMap(contributor => Object.entries(contributor.variables).map(([key, variable]) => ({
-        contributor: contributor.name,
-        description: variable.description,
-        key: key as DshEnvironmentKey,
-      })))
-      .sort((left, right) => left.key.localeCompare(right.key))
+    if (this.variableInfo === undefined) {
+      this.variableInfo = [...this.contributors.values()]
+        .flatMap(contributor => Object.entries(contributor.variables).map(([key, variable]) => ({
+          contributor: contributor.name,
+          description: variable.description,
+          key: key as DshEnvironmentKey,
+        })))
+        .sort((left, right) => left.key.localeCompare(right.key))
+    }
+    return this.variableInfo.map(info => ({ ...info }))
   }
 }
 

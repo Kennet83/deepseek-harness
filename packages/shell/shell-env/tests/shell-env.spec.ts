@@ -236,8 +236,12 @@ describe('ShellEnvRegistry', () => {
     })
 
     expect(registry.collect(execution()).DSH_EXPLICIT_DISPOSAL).toBe('present')
+    const listed = registry.list()
+    listed[0]!.description = 'mutated by caller'
+    expect(registry.list()[0]!.description).toBe('Explicitly disposed fact.')
     dispose()
     expect(registry.collect(execution())).not.toHaveProperty('DSH_EXPLICIT_DISPOSAL')
+    expect(registry.list()).toEqual([])
   })
 
   it('the plugin registers the service with no contributors on load', async () => {
